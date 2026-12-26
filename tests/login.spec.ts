@@ -1,0 +1,38 @@
+import { test, expect } from "@playwright/test";
+import { adminLogin } from "./signin";
+test("header favorites follow the login session", async ({ page }) => {
+  await page.setViewportSize({ width: 1039, height: 621 });
+  await page.goto("/");
+  const favorites = page.locator('header a[href="/account?tab=likes"]');
+  await expect(page.locator("header .login")).toBeVisible();
+  await expect(favorites).toHaveCount(0);
+  await page.locator("header .login").click();
+  await page.locator("dialog").getByText("خریدار", { exact: true }).click();
+  await expect(favorites).toBeVisible();
+  await page.reload();
+  await expect(favorites).toBeVisible();
+  await page.getByText("خروج", { exact: true }).click();
+  await expect(favorites).toHaveCount(0);
+});
+test("admin session is required and revoked on logout", async ({ page: p }) => {
+  await p.setViewportSize({ width: 543, height: 621 });
+  await p.goto("/");
+  await p.evaluate(() => sessionStorage.setItem("azuser", "4"));
+  await p.goto("/admin");
+  const form = p.locator("dialog");
+  await expect(form).toBeVisible();
+  await expect(form.locator(".secondary")).toHaveText(["خریدار", "فروشنده"]);
+  await expect(form).not.toContainText("مدیر");
+  await p.screenshot({ path: "test-results/login.png" });
+  await form.locator('[name="username"]').fill(process.env.AZ_ADMIN_USERNAME!);
+  await form.locator('[name="password"]').fill("wrong");
+  await form.getByRole("button", { name: "ورود", exact: true }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await adminLogin(p);
+  await p.reload();
+  await expect(p.getByText("پنل مدیریت", { exact: true })).toBeVisible();
+  await p.getByText("خروج", { exact: true }).click();
+  await expect(p).toHaveURL(/\/$/);
+  await p.goto("/admin");
+  await expect(form).toBeVisible();
+});
